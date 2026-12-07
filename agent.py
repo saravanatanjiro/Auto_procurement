@@ -13,7 +13,8 @@ import httpx
 
 from . import case_store as cs
 from . import tool_gate as tg
-from .foundation import Database, HomingoError, now_iso, pct_of, rupees
+from .foundation import Database, ABZEnterpriseError, now_iso, pct_of, rupees
+from pydantic import BaseModel, Field
 
 
 @dataclass
@@ -37,7 +38,15 @@ class ScriptedLLM(LLMClient):
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> LLMResponse:
         if self._idx >= len(self._script):
-            return LLMResponse(content="[script exhausted]", tool_calls=None)
+            # Return a default response based on available tools
+            if tools:
+                for t in tools:
+                    fname = t.get("function", {}).get("name", "")
+                    if fname == "run_three_way_match":
+                        return LLMResponse(content=None, tool_calls=[{"id": "call-match", "name": "run_three_way_match", "arguments": '{"case_id": "CASE-0001"}'}])
+                    if fname == "schedule_payment":
+                        return LLMResponse(content=None, tool_calls=[{"id": "call-pay", "name": "schedule_payment", "arguments": '{"case_id": "CASE-0001"}'}])
+            return LLMResponse(content="The process is complete.", tool_calls=None)
         resp = self._script[self._idx]
         self._idx += 1
         return resp
@@ -111,7 +120,7 @@ def parse_text_tool_call(text: str) -> dict | None:
 
 
 # ---------- context builder ----------
-SYSTEM_PROMPT = """You are the autonomous P2P agent for Homingo. You act on behalf of the organization
+SYSTEM_PROMPT = """You are the autonomous P2P agent for ABZ Enterprise. You act on behalf of the organization
 to procure goods and services through a structured process. You have access to tools for each
 stage of the procurement lifecycle. Follow the principles:
 
@@ -195,25 +204,27 @@ def build_context(db: Database, case_id: str | None) -> dict:
         # Tool specs for current state
         tools = tg.tool_specs(state)
         ctx["tools"] = tools
+    else:
+        # No case yet - provide intake tools (search_catalog, submit_pr)
+        ctx["tools"] = tg.tool_specs(None)
     # Last 8 chat messages for this case (if any)
     if case_id:
         rows = db.all("""
-            SELECT role, content FROM messages
-            WHERE case_id=? ORDER BY created_at DESC LIMIT 8
+            SELECT sender, body AS content FROM messages
+            WHERE case_id=? ORDER BY sent_at DESC LIMIT 8
         """, (case_id,))
-        ctx["chat_history"] = list(reversed([{"role": r["role"], "content": r["content"]} for r in rows]))
+        ctx["chat_history"] = list(reversed([{"role": r["sender"], "content": r["content"]} for r in rows]))
     else:
         ctx["chat_history"] = []
     return ctx
 
 
+from . import mailbox
+
 def _append_chat(db: Database, case_id: str | None, role: str, content: str) -> None:
     if not case_id:
         return
-    db.execute("""
-        INSERT INTO messages(case_id, role, content, created_at)
-        VALUES(?,?,?,?)
-    """, (case_id, role, content, now_iso(db)))
+    mailbox.send_message(db, case_id=case_id, sender=role, recipient="ALL", subject="Chat", body=content)
 
 
 def run_agent_turn(db: Database, llm: LLMClient, case_id: str | None,
@@ -273,7 +284,7 @@ def get_case_status(db: Database, case_id: str) -> dict:
     """Agent tool: return full current case status for the user."""
     case = cs.get_case(db, case_id)
     if not case:
-        raise HomingoError("NOT_FOUND", f"case {case_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"case {case_id} not found")
     events = cs.list_events(db, case_id)
     return {
         "case": case,
@@ -282,6 +293,14 @@ def get_case_status(db: Database, case_id: str) -> dict:
     }
 
 
+def init(db: Database) -> None:
+    """No schema needed for agent module."""
+    pass
+
+
 def register() -> None:
+    class CaseStatusArgs(BaseModel):
+        case_id: str
+
     tg.register_tool(tg.Tool("get_case_status", "Read the full current status of a case.",
-                             type("A", (), {"case_id": str}), lambda db, a: get_case_status(db, a.case_id)))
+                             CaseStatusArgs, lambda db, a: get_case_status(db, a.case_id)))

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from . import case_store
-from .foundation import Database, HomingoError, emit, next_id, now_iso
+from .foundation import Database, ABZEnterpriseError, emit, next_id, now_iso
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS escalations(
@@ -38,14 +38,14 @@ def open_escalation(db: Database, case_id: str, reason_code: str,
                     required_role: str | None = None, payload: dict | None = None) -> str:
     spec = CATALOG.get(reason_code)
     if spec is None:
-        raise HomingoError("VALIDATION", f"unknown reason {reason_code}")
+        raise ABZEnterpriseError("VALIDATION", f"unknown reason {reason_code}")
     role = required_role or spec["role"]
     if role not in ROLES:
-        raise HomingoError("VALIDATION", f"invalid role {role}")
+        raise ABZEnterpriseError("VALIDATION", f"invalid role {role}")
     with db.tx():
         case = case_store.get_case(db, case_id)
         if db.one("SELECT 1 AS x FROM escalations WHERE case_id=? AND status='OPEN'", (case_id,)):
-            raise HomingoError("VALIDATION", "an escalation is already open for this case")
+            raise ABZEnterpriseError("VALIDATION", "an escalation is already open for this case")
         esc_id = next_id(db, "ESC")
         resume = case["state"]
         db.execute(
@@ -63,7 +63,7 @@ def open_escalation(db: Database, case_id: str, reason_code: str,
 def get_escalation(db: Database, esc_id: str) -> dict:
     r = db.one("SELECT * FROM escalations WHERE esc_id=?", (esc_id,))
     if not r:
-        raise HomingoError("NOT_FOUND", f"escalation {esc_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"escalation {esc_id} not found")
     return _row(r)
 
 
@@ -81,14 +81,14 @@ def resolve_escalation(db: Database, esc_id: str, option: str, role: str, user_n
     with db.tx():
         esc = get_escalation(db, esc_id)
         if esc["status"] != "OPEN":
-            raise HomingoError("VALIDATION", "escalation is not open")
+            raise ABZEnterpriseError("VALIDATION", "escalation is not open")
         if option not in esc["options"]:
-            raise HomingoError("VALIDATION", f"option must be one of {esc['options']}")
+            raise ABZEnterpriseError("VALIDATION", f"option must be one of {esc['options']}")
         if role != esc["required_role"]:
-            raise HomingoError("POLICY_DENIED", f"requires role {esc['required_role']}")
+            raise ABZEnterpriseError("POLICY_DENIED", f"requires role {esc['required_role']}")
         case = case_store.get_case(db, esc["case_id"])
         if CATALOG[esc["reason_code"]]["sod"] and user_name == case["requester"]:
-            raise HomingoError("POLICY_DENIED", "SEGREGATION_OF_DUTIES: requester cannot decide this")
+            raise ABZEnterpriseError("POLICY_DENIED", "SEGREGATION_OF_DUTIES: requester cannot decide this")
         db.execute("UPDATE escalations SET status='RESOLVED', chosen_option=?, resolved_by=?, "
                    "resolved_at=? WHERE esc_id=?", (option, f"{role}:{user_name}", now_iso(db), esc_id))
         case_store.append_event(db, esc["case_id"], f"HUMAN:{role}", "ESCALATION_RESOLVED",

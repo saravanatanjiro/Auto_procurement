@@ -6,7 +6,7 @@ from datetime import timedelta
 from pydantic import BaseModel
 
 from . import budget_policy as bp, case_store as cs, catalog, escalation, mailbox, sourcing
-from .foundation import Database, HomingoError, emit, next_id, now, now_iso, on, pct_of, rupees, to_iso
+from .foundation import Database, ABZEnterpriseError, emit, next_id, now, now_iso, on, pct_of, rupees, to_iso
 from .tool_gate import Tool, register_tool
 
 SCHEMA_SQL = """
@@ -38,7 +38,7 @@ def po_total(qty: int, unit_price_paise: int, tax_bps: int, shipping_paise: int)
 def get_po(db: Database, po_id: str) -> dict:
     po = db.one("SELECT * FROM purchase_orders WHERE po_id=?", (po_id,))
     if not po:
-        raise HomingoError("NOT_FOUND", f"PO {po_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"PO {po_id} not found")
     return po
 
 
@@ -85,10 +85,10 @@ def record_goods_receipt(db: Database, po_id: str, qty_received: int, condition:
     with db.tx():
         po = get_po(db, po_id)
         if qty_received <= 0:
-            raise HomingoError("VALIDATION", "qty_received must be positive")
+            raise ABZEnterpriseError("VALIDATION", "qty_received must be positive")
         total = received_total(db, po_id) + qty_received
         if total > po["qty"]:
-            raise HomingoError("OVER_DELIVERY", f"received {total} > ordered {po['qty']}")
+            raise ABZEnterpriseError("OVER_DELIVERY", f"received {total} > ordered {po['qty']}")
         grn = next_id(db, "GRN")
         db.execute("INSERT INTO goods_receipts VALUES(?,?,?,?,?,?)",
                    (grn, po_id, po["case_id"], qty_received, condition, now_iso(db)))

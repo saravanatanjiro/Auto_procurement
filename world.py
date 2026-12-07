@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 
 from . import case_store as cs, catalog, fulfillment, invoicing, mailbox, sourcing
-from .foundation import (Database, HomingoError, get_setting, now, now_iso, on, parse_iso, pct_of,
+from .foundation import (Database, ABZEnterpriseError, get_setting, now, now_iso, on, parse_iso, pct_of,
                          rupees, set_sim_now, to_iso)
 
 SCHEMA_SQL = """
@@ -66,7 +66,7 @@ def _advance_to(db: Database, target) -> dict:
 
 def advance_time(db: Database, hours: int) -> dict:
     if hours <= 0:
-        raise HomingoError("VALIDATION", "hours must be positive")
+        raise ABZEnterpriseError("VALIDATION", "hours must be positive")
     return _advance_to(db, now(db) + timedelta(hours=hours))
 
 

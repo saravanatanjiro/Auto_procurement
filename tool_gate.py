@@ -8,7 +8,7 @@ from typing import Any, Callable
 from pydantic import BaseModel
 
 from . import case_store
-from .foundation import Database, HomingoError
+from .foundation import Database, ABZEnterpriseError
 
 
 @dataclass(frozen=True)

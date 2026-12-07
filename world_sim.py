@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from . import foundation as f, oracle, seed, vendor_gen
 from .agent import LLMClient, ScriptedLLM
-from .foundation import Database, HomingoError, now, now_iso, parse_iso, pct_of, rupees, emit
+from .foundation import Database, ABZEnterpriseError, now, now_iso, parse_iso, pct_of, rupees, emit
 from .seed import stream, SeededStream
 from .tool_gate import Tool, register_tool
 from .vendor_gen import TRAIT_KEYS

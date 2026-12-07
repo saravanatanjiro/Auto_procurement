@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel
 
 from . import budget_policy as bp, case_store as cs, escalation, fulfillment, mailbox
-from .foundation import Database, HomingoError, emit, get_setting, next_id, now_iso, on, pct_of, rupees
+from .foundation import Database, ABZEnterpriseError, emit, get_setting, next_id, now_iso, on, pct_of, rupees
 from .tool_gate import Tool, register_tool
 
 SCHEMA_SQL = """
@@ -80,7 +80,7 @@ def _latest_invoice(db: Database, case_id: str, status: str) -> dict:
     inv = db.one("SELECT * FROM invoices WHERE case_id=? AND status=? ORDER BY invoice_id DESC LIMIT 1",
                  (case_id, status))
     if not inv:
-        raise HomingoError("NOT_FOUND", f"no {status} invoice for {case_id}")
+        raise ABZEnterpriseError("NOT_FOUND", f"no {status} invoice for {case_id}")
     return inv
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .foundation import Database, HomingoError
+from .foundation import Database, ABZEnterpriseError
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS departments(dept_id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -61,21 +61,21 @@ def seed(db: Database) -> None:
 def get_department(db: Database, dept_id: str) -> dict:
     row = db.one("SELECT * FROM departments WHERE dept_id=?", (dept_id,))
     if not row:
-        raise HomingoError("NOT_FOUND", f"department {dept_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"department {dept_id} not found")
     return row
 
 
 def get_item(db: Database, item_id: str) -> dict:
     row = db.one("SELECT * FROM catalog_items WHERE item_id=?", (item_id,))
     if not row:
-        raise HomingoError("NOT_FOUND", f"item {item_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"item {item_id} not found")
     return row
 
 
 def get_vendor(db: Database, vendor_id: str) -> dict:
     row = db.one("SELECT * FROM vendors WHERE vendor_id=?", (vendor_id,))
     if not row:
-        raise HomingoError("NOT_FOUND", f"vendor {vendor_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"vendor {vendor_id} not found")
     return row
 
 

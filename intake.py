@@ -6,7 +6,7 @@ from datetime import timedelta
 from pydantic import BaseModel, Field
 
 from . import budget_policy as bp, case_store as cs, catalog, escalation
-from .foundation import (Database, HomingoError, get_setting, now, on, pct_of, rupees, to_iso)
+from .foundation import (Database, ABZEnterpriseError, get_setting, now, on, pct_of, rupees, to_iso)
 from .tool_gate import Tool, register_tool
 
 
@@ -42,7 +42,7 @@ def _submit(db: Database, a: SubmitPRArgs) -> dict:
         "AND state NOT IN ('CLOSED','CANCELLED','REJECTED') ORDER BY created_at LIMIT 1",
         (a.dept_id, a.item_id, a.requester, cutoff))
     if dup and not a.confirm_duplicate:
-        raise HomingoError("DUPLICATE_PR", f"open case {dup['case_id']} already exists for the same "
+        raise ABZEnterpriseError("DUPLICATE_PR", f"open case {dup['case_id']} already exists for the same "
                            "requester, department and item; set confirm_duplicate=true to proceed")
     subtotal = a.qty * item["ref_price_paise"]
     est = subtotal + pct_of(subtotal, item["tax_bps"])

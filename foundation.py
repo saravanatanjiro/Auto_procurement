@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 
-class HomingoError(Exception):
+class ABZEnterpriseError(Exception):
     def __init__(self, code: str, message: str):
         super().__init__(f"{code}: {message}")
         self.code = code
@@ -20,7 +20,7 @@ class HomingoError(Exception):
 def pct_of(amount_paise: int, bps: int) -> int:
     """amount * bps / 10000 rounded half up. 1 bps = 0.01 percent."""
     if amount_paise < 0 or bps < 0:
-        raise HomingoError("VALIDATION", "pct_of needs non-negative inputs")
+        raise ABZEnterpriseError("VALIDATION", "pct_of needs non-negative inputs")
     return (amount_paise * bps + 5000) // 10000
 
 
@@ -129,13 +129,13 @@ def get_setting(db: Database, key: str) -> Any:
     if row:
         return json.loads(row["value"])
     if key not in DEFAULT_SETTINGS:
-        raise HomingoError("NOT_FOUND", f"unknown setting {key}")
+        raise ABZEnterpriseError("NOT_FOUND", f"unknown setting {key}")
     return DEFAULT_SETTINGS[key]
 
 
 def set_setting(db: Database, key: str, value: Any) -> None:
     if key not in DEFAULT_SETTINGS:
-        raise HomingoError("NOT_FOUND", f"unknown setting {key}")
+        raise ABZEnterpriseError("NOT_FOUND", f"unknown setting {key}")
     db.execute(
         "INSERT INTO settings(key,value) VALUES(?,?) "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -156,9 +156,9 @@ def now_iso(db: Database) -> str:
 
 def set_sim_now(db: Database, dt: datetime) -> None:
     if get_setting(db, "clock_mode") != "SIM":
-        raise HomingoError("VALIDATION", "clock is not in SIM mode")
+        raise ABZEnterpriseError("VALIDATION", "clock is not in SIM mode")
     if dt < now(db):
-        raise HomingoError("TIME_BACKWARDS", "simulation time only moves forward")
+        raise ABZEnterpriseError("TIME_BACKWARDS", "simulation time only moves forward")
     set_setting(db, "sim_now", to_iso(dt))
 
 

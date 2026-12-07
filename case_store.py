@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .foundation import Database, HomingoError, next_id, now_iso
+from .foundation import Database, ABZEnterpriseError, next_id, now_iso
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS cases(
@@ -70,7 +70,7 @@ def append_event(db: Database, case_id: str | None, actor: str, kind: str,
 def get_case(db: Database, case_id: str) -> dict:
     row = db.one("SELECT * FROM cases WHERE case_id=?", (case_id,))
     if not row:
-        raise HomingoError("NOT_FOUND", f"case {case_id} not found")
+        raise ABZEnterpriseError("NOT_FOUND", f"case {case_id} not found")
     return row
 
 
@@ -96,7 +96,7 @@ def create_case(db: Database, requester: str, dept_id: str, item_id: str, qty: i
 def update_case(db: Database, case_id: str, **fields) -> None:
     bad = set(fields) - UPDATABLE
     if bad:
-        raise HomingoError("VALIDATION", f"fields not updatable: {sorted(bad)}")
+        raise ABZEnterpriseError("VALIDATION", f"fields not updatable: {sorted(bad)}")
     get_case(db, case_id)
     for k, v in fields.items():
         db.execute(f"UPDATE cases SET {k}=?, updated_at=? WHERE case_id=?", (v, now_iso(db), case_id))
@@ -112,7 +112,7 @@ def transition(db: Database, case_id: str, to_state: str, actor: str,
             return case
         frm = case["state"]
         if not is_allowed(frm, to_state):
-            raise HomingoError("ILLEGAL_TRANSITION", f"{frm} -> {to_state}")
+            raise ABZEnterpriseError("ILLEGAL_TRANSITION", f"{frm} -> {to_state}")
         resume = frm if to_state == "ESCALATED" else None
         db.execute(
             "UPDATE cases SET state=?, resume_state=?, updated_at=? WHERE case_id=?",

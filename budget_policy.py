@@ -1,7 +1,7 @@
 """M04 approval policy tiers and budget encumbrance ledger."""
 from __future__ import annotations
 
-from .foundation import Database, HomingoError
+from .foundation import Database, ABZEnterpriseError
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS policy_rules(
@@ -38,7 +38,7 @@ def evaluate_approval(db: Database, amount_paise: int) -> dict:
         "SELECT * FROM policy_rules WHERE min_paise<=? AND (max_paise IS NULL OR ?<max_paise) "
         "ORDER BY min_paise DESC LIMIT 1", (amount_paise, amount_paise))
     if not row:
-        raise HomingoError("POLICY_DENIED", "no approval rule matches amount")
+        raise ABZEnterpriseError("POLICY_DENIED", "no approval rule matches amount")
     return {"action": row["action"], "rule_id": row["rule_id"], "approver_role": row["approver_role"]}
 
 
@@ -46,7 +46,7 @@ def available_paise(db: Database, dept_id: str) -> int:
     """available = total - SUM(reserved + committed + spent). May go negative only by approved variance."""
     b = db.one("SELECT total_paise FROM budgets WHERE dept_id=?", (dept_id,))
     if not b:
-        raise HomingoError("NOT_FOUND", f"no budget for {dept_id}")
+        raise ABZEnterpriseError("NOT_FOUND", f"no budget for {dept_id}")
     used = db.one(
         "SELECT COALESCE(SUM(reserved_paise+committed_paise+spent_paise),0) AS u "
         "FROM encumbrances WHERE dept_id=?", (dept_id,))["u"]
@@ -56,7 +56,7 @@ def available_paise(db: Database, dept_id: str) -> int:
 def _enc(db: Database, case_id: str) -> dict:
     row = db.one("SELECT * FROM encumbrances WHERE case_id=?", (case_id,))
     if not row:
-        raise HomingoError("NOT_FOUND", f"no encumbrance for {case_id}")
+        raise ABZEnterpriseError("NOT_FOUND", f"no encumbrance for {case_id}")
     return row
 
 
@@ -68,12 +68,12 @@ def headroom_paise(db: Database, case_id: str) -> int:
 
 def reserve(db: Database, case_id: str, dept_id: str, amount: int) -> None:
     if amount <= 0:
-        raise HomingoError("VALIDATION", "amount must be positive")
+        raise ABZEnterpriseError("VALIDATION", "amount must be positive")
     if db.one("SELECT 1 AS x FROM encumbrances WHERE case_id=?", (case_id,)):
-        raise HomingoError("VALIDATION", "already reserved")
+        raise ABZEnterpriseError("VALIDATION", "already reserved")
     avail = available_paise(db, dept_id)
     if amount > avail:
-        raise HomingoError("INSUFFICIENT_BUDGET", f"short by {amount - avail} paise")
+        raise ABZEnterpriseError("INSUFFICIENT_BUDGET", f"short by {amount - avail} paise")
     db.execute("INSERT INTO encumbrances(case_id,dept_id,reserved_paise) VALUES(?,?,?)",
                (case_id, dept_id, amount))
 
@@ -81,10 +81,10 @@ def reserve(db: Database, case_id: str, dept_id: str, amount: int) -> None:
 def commit(db: Database, case_id: str, amount: int) -> None:
     e = _enc(db, case_id)
     if e["committed_paise"] > 0:
-        raise HomingoError("VALIDATION", "already committed")
+        raise ABZEnterpriseError("VALIDATION", "already committed")
     head = headroom_paise(db, case_id)
     if amount > head:
-        raise HomingoError("INSUFFICIENT_BUDGET", f"short by {amount - head} paise")
+        raise ABZEnterpriseError("INSUFFICIENT_BUDGET", f"short by {amount - head} paise")
     db.execute("UPDATE encumbrances SET committed_paise=?, reserved_paise=0 WHERE case_id=?",
                (amount, case_id))
 
@@ -92,7 +92,7 @@ def commit(db: Database, case_id: str, amount: int) -> None:
 def shrink_commit(db: Database, case_id: str, new_amount: int) -> None:
     e = _enc(db, case_id)
     if new_amount > e["committed_paise"]:
-        raise HomingoError("VALIDATION", "shrink_commit cannot increase")
+        raise ABZEnterpriseError("VALIDATION", "shrink_commit cannot increase")
     db.execute("UPDATE encumbrances SET committed_paise=? WHERE case_id=?", (new_amount, case_id))
 
 
@@ -112,6 +112,6 @@ def release(db: Database, case_id: str) -> None:
 
 def increase_budget(db: Database, dept_id: str, amount: int) -> None:
     if amount <= 0:
-        raise HomingoError("VALIDATION", "amount must be positive")
+        raise ABZEnterpriseError("VALIDATION", "amount must be positive")
     available_paise(db, dept_id)
     db.execute("UPDATE budgets SET total_paise=total_paise+? WHERE dept_id=?", (amount, dept_id))

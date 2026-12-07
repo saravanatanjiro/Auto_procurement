@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from . import case_store as cs, catalog, mailbox
-from .foundation import Database, HomingoError, emit, get_setting, next_id, now_iso, pct_of, rupees
+from .foundation import Database, ABZEnterpriseError, emit, get_setting, next_id, now_iso, pct_of, rupees
 from .tool_gate import Tool, register_tool
 
 SCHEMA_SQL = """
